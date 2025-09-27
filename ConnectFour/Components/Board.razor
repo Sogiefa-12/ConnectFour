@@ -1,4 +1,4 @@
-﻿@using System.Drawing
+﻿@* @using System.Drawing
 @inject ConnectFour.GameState State
 
 <HeadContent>
@@ -97,4 +97,170 @@
     }
 
     
+} *@
+
+@using System.Drawing
+@inject ConnectFour.GameState State
+
+<!-- Apply dynamic CSS variables here so color changes update live -->
+<div class="game-area"
+     style="--board-bg:@BoardHex; --player1:@Player1Hex; --player2:@Player2Hex;">
+
+    <nav>
+        @for (byte i = 0; i < GameState.NumberOfColumns; i++)
+        {
+            var col = i;
+            <span title="Click to play a piece"
+                  @onclick="() => PlayPiece(col)">🔽</span>
+        }
+    </nav>
+
+    <article>
+        @winnerMessage  
+        <button style="@ResetStyle" @onclick="ResetGame">Reset the game</button>
+        <br />
+        <span class="alert-danger">@errorMessage</span>
+        <span class="alert-info">@CurrentTurn</span>
+    </article>
+
+    <!-- Color Pickers -->
+    <section>
+        <label>
+            Player 1 Color:
+            <input type="color" value="@Player1Hex" @oninput="OnPlayer1HexChanged" />
+        </label>
+        <label>
+            Player 2 Color:
+            <input type="color" value="@Player2Hex" @oninput="OnPlayer2HexChanged" />
+        </label>
+    </section>
+
+    <!-- Moves History -->
+    <section>
+        <h4>Moves History</h4>
+        <ol>
+            @foreach (var move in State.Moves)
+            {
+                <li>Move @move.Number: Player @move.Player → Column @move.Column, Row @move.Row</li>
+            }
+        </ol>
+    </section>
+
+    <!-- Consecutive Wins -->
+    <section>
+        <h4>Consecutive Wins</h4>
+        <p>Player 1: @State.Player1ConsecutiveWins</p>
+        <p>Player 2: @State.Player2ConsecutiveWins</p>
+    </section>
+
+    <!-- Game Board -->
+    <div>
+        <div class="board">
+            @for (var row = 0; row < GameState.NumberOfRows; row++)
+            {
+                @for (var col = 0; col < GameState.NumberOfColumns; col++)
+                {
+                    var index = row * GameState.NumberOfColumns + col;
+                    <span class="container">
+                        <span></span>
+                    </span>
+                }
+            }
+        </div>
+        @for (var row = 0; row < GameState.NumberOfRows; row++)
+        {
+            @for (var col = 0; col < GameState.NumberOfColumns; col++)
+            {
+                var index = row * GameState.NumberOfColumns + col;
+                <span class="@pieces[index]"></span>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private string[] pieces = new string[GameState.NumberOfRows * GameState.NumberOfColumns];
+    private string winnerMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    private string CurrentTurn => (winnerMessage == string.Empty) ? $"Player {State.PlayerTurn}'s Turn" : "";
+    private string ResetStyle => (winnerMessage == string.Empty) ? "display: none;" : "";
+
+    // Keep both Color objects and hex strings
+    [Parameter]
+    public Color BoardColor { get; set; } = ColorTranslator.FromHtml("yellow");
+    [Parameter]
+    public Color Player1Color { get; set; } = ColorTranslator.FromHtml("red");
+    [Parameter]
+    public Color Player2Color { get; set; } = ColorTranslator.FromHtml("blue");
+
+    private string BoardHex;
+    private string Player1Hex;
+    private string Player2Hex;
+
+    protected override void OnInitialized()
+    {
+        State.ResetBoard();
+
+        // Initialize hex strings from Colors
+        BoardHex = ColorTranslator.ToHtml(BoardColor);
+        Player1Hex = ColorTranslator.ToHtml(Player1Color);
+        Player2Hex = ColorTranslator.ToHtml(Player2Color);
+    }
+
+    private void PlayPiece(byte col)
+    {
+        errorMessage = string.Empty;
+        try
+        {
+            var player = State.PlayerTurn;
+            var turn = State.Moves.Count;
+            var landingRow = State.PlayPiece(col);
+
+            pieces[turn] = $"player{player} col{col} drop{landingRow}";
+
+            if (State.CheckForWin() == GameState.WinState.No_Winner)
+                State.SwapPlayer();
+        }
+        catch (ArgumentException ex)
+        {
+            errorMessage = ex.Message;
+        }
+
+        winnerMessage = State.CheckForWin() switch
+        {
+            GameState.WinState.Player1_Wins => "Player 1 Wins!",
+            GameState.WinState.Player2_Wins => "Player 2 Wins!",
+            GameState.WinState.Tie => "It's a tie!",
+            _ => ""
+        };
+    }
+
+    private void ResetGame()
+    {
+        State.ResetBoard();
+        winnerMessage = string.Empty;
+        errorMessage = string.Empty;
+        pieces = new string[GameState.NumberOfRows * GameState.NumberOfColumns];
+    }
+
+    private void OnPlayer1HexChanged(ChangeEventArgs e)
+    {
+        if (e.Value is string hex)
+        {
+            Player1Hex = hex;
+            Player1Color = ColorTranslator.FromHtml(hex);
+            StateHasChanged();
+        }
+    }
+
+    private void OnPlayer2HexChanged(ChangeEventArgs e)
+    {
+        if (e.Value is string hex)
+        {
+            Player2Hex = hex;
+            Player2Color = ColorTranslator.FromHtml(hex);
+            StateHasChanged();
+        }
+    }
 }
